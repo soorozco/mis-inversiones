@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis Inversiones</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+
+  <!-- ====== PANTALLA DE LOGIN ====== -->
+  <div id="pantalla-login" class="login-wrap">
+    <div class="login-card">
+      <div class="logo">📈</div>
+      <h1>Mis Inversiones</h1>
+      <p class="subtitulo">Gestión personal de portafolio</p>
+
+      <div id="aviso-config" class="aviso-config oculto">
+        ⚠️ Falta configurar la conexión a Supabase.<br>
+        Edita <code>config.js</code> con la URL y anon key de tu proyecto.
+      </div>
+
+      <form id="form-login">
+        <label>Correo electrónico
+          <input type="email" id="login-email" autocomplete="username" required>
+        </label>
+        <label>Contraseña
+          <input type="password" id="login-password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-primario" id="btn-login">Entrar</button>
+        <p id="login-error" class="error oculto"></p>
+      </form>
+      <p class="nota-login">🔒 Acceso privado. No hay registro de nuevos usuarios.</p>
+    </div>
+  </div>
+
+  <!-- ====== APP ====== -->
+  <div id="app" class="oculto">
+    <header class="topbar">
+      <div class="marca">📈 Mis Inversiones</div>
+      <nav class="nav">
+        <button data-vista="dashboard" class="nav-btn activo">Resumen</button>
+        <button data-vista="portafolio" class="nav-btn">Portafolio</button>
+        <button data-vista="asistente" class="nav-btn">Asistente</button>
+        <button data-vista="ordenes" class="nav-btn">Órdenes</button>
+        <button data-vista="movimientos" class="nav-btn">Movimientos</button>
+        <button data-vista="ajustes" class="nav-btn">Ajustes</button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- ====== RESUMEN / DASHBOARD ====== -->
+      <section id="vista-dashboard" class="vista">
+        <div class="fila-kpis">
+          <div class="kpi"><span class="kpi-titulo">Valor del portafolio</span><span class="kpi-valor" id="kpi-valor">—</span></div>
+          <div class="kpi"><span class="kpi-titulo">Invertido</span><span class="kpi-valor" id="kpi-invertido">—</span></div>
+          <div class="kpi"><span class="kpi-titulo">Ganancia / pérdida</span><span class="kpi-valor" id="kpi-pyl">—</span></div>
+          <div class="kpi"><span class="kpi-titulo">Rendimiento</span><span class="kpi-valor" id="kpi-rend">—</span></div>
+        </div>
+        <div class="fila-2col">
+          <div class="tarjeta">
+            <h2>Distribución actual</h2>
+            <div class="grafica-wrap"><canvas id="grafica-dona"></canvas></div>
+          </div>
+          <div class="tarjeta">
+            <h2>Actual vs. objetivo</h2>
+            <div id="tabla-objetivo"></div>
+            <p class="nota" id="nota-perfil"></p>
+          </div>
+        </div>
+        <div class="tarjeta">
+          <h2>Resumen por posición</h2>
+          <div id="tabla-resumen"></div>
+        </div>
+      </section>
+
+      <!-- ====== PORTAFOLIO ====== -->
+      <section id="vista-portafolio" class="vista oculto">
+        <div class="barra-acciones">
+          <h2>Portafolio</h2>
+          <div>
+            <button class="btn" id="btn-precios">🔄 Actualizar precios</button>
+            <button class="btn btn-primario" id="btn-nueva-posicion">+ Nueva posición</button>
+          </div>
+        </div>
+        <p class="nota" id="nota-fx"></p>
+        <div id="lista-posiciones"></div>
+      </section>
+
+      <!-- ====== ASISTENTE ====== -->
+      <section id="vista-asistente" class="vista oculto">
+        <div class="tarjeta">
+          <h2>Asistente de inversión</h2>
+          <p class="nota">Responde tres preguntas y te propongo cómo repartir tu dinero entre CETES, fondos, ETFs y cripto. Tú colocas las órdenes en tu broker y aquí les damos seguimiento.</p>
+          <form id="form-asistente" class="form-asistente">
+            <label>¿Cuánto quieres invertir? (MXN)
+              <input type="number" id="asist-monto" min="100" step="100" value="10000" required>
+            </label>
+            <label>¿En cuánto tiempo podrías necesitar este dinero?
+              <select id="asist-horizonte">
+                <option value="corto">Menos de 1 año</option>
+                <option value="medio" selected>1 a 3 años</option>
+                <option value="largo">Más de 3 años</option>
+              </select>
+            </label>
+            <label>Si tu inversión bajara 15% en un mes, ¿qué harías?
+              <select id="asist-riesgo">
+                <option value="baja">Vendería todo — prefiero no perder</option>
+                <option value="media" selected>Esperaría a que se recupere</option>
+                <option value="alta">Compraría más aprovechando el precio</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primario">Generar propuesta</button>
+          </form>
+        </div>
+        <div id="propuesta" class="tarjeta oculto"></div>
+        <p class="nota disclaimer">⚠️ Esta herramienta es educativa y de organización personal. No es asesoría financiera. Rendimientos pasados no garantizan rendimientos futuros.</p>
+      </section>
+
+      <!-- ====== ÓRDENES ====== -->
+      <section id="vista-ordenes" class="vista oculto">
+        <div class="barra-acciones"><h2>Órdenes sugeridas</h2></div>
+        <p class="nota">Estas son las órdenes que el asistente te propuso. Colócalas en tu broker (Cetesdirecto, GBM+, Bitso, tu banco…) y márcalas como colocadas para convertirlas en posiciones.</p>
+        <div id="lista-ordenes"></div>
+      </section>
+
+      <!-- ====== MOVIMIENTOS ====== -->
+      <section id="vista-movimientos" class="vista oculto">
+        <div class="barra-acciones">
+          <h2>Movimientos</h2>
+          <button class="btn btn-primario" id="btn-nuevo-movimiento">+ Registrar movimiento</button>
+        </div>
+        <div id="lista-movimientos"></div>
+      </section>
+
+      <!-- ====== AJUSTES ====== -->
+      <section id="vista-ajustes" class="vista oculto">
+        <div class="tarjeta">
+          <h2>Ajustes</h2>
+          <p>Sesión iniciada como <strong id="ajustes-email"></strong></p>
+          <p>Perfil de riesgo guardado: <strong id="ajustes-perfil">—</strong></p>
+          <hr>
+          <h3>Seguridad de tus datos</h3>
+          <ul class="nota">
+            <li>Tus datos viven en tu base de datos de Supabase, no en GitHub.</li>
+            <li>Solo tu usuario puede leerlos (reglas RLS a nivel base de datos).</li>
+            <li>El registro de nuevos usuarios está deshabilitado.</li>
+          </ul>
+          <hr>
+          <button class="btn btn-peligro" id="btn-logout">Cerrar sesión</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ====== MODAL GENÉRICO ====== -->
+  <div id="modal" class="modal-fondo oculto">
+    <div class="modal-card">
+      <div class="modal-encabezado">
+        <h2 id="modal-titulo"></h2>
+        <button class="btn-cerrar" id="modal-cerrar">✕</button>
+      </div>
+      <div id="modal-cuerpo"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast oculto"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
