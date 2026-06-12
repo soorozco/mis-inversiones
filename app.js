@@ -63,6 +63,8 @@ const state = {
   fx: null,        // tipo de cambio USD→MXN
   fxFecha: null,
   grafica: null,
+  mercado: null,     // tasas CETES e inflación (vía Edge Function → Banxico)
+  tendencias: null,  // precios y tendencia 7/30 días de BTC/ETH (CoinGecko)
 };
 
 const $ = (id) => document.getElementById(id);
@@ -151,6 +153,59 @@ async function cargarTodo() {
   state.ajustes = aj.data || null;
   await cargarFX();
   renderTodo();
+  cargarMercado(); // en segundo plano; refresca el panel del Asistente al llegar
+}
+
+/* ====== DATOS DE MERCADO (Banxico vía Edge Function + CoinGecko) ====== */
+async function cargarMercado() {
+  try {
+    const { data, error } = await state.db.functions.invoke("mercado");
+    if (!error && data && !data.error) state.mercado = data;
+  } catch { /* la función puede no estar desplegada aún */ }
+  try {
+    const r = await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=mxn&ids=bitcoin,ethereum&price_change_percentage=7d,30d");
+    if (r.ok) state.tendencias = await r.json();
+  } catch { /* sin tendencias no pasa nada */ }
+  renderMercado();
+}
+
+const pct = (n) => `<span class="${n >= 0 ? "positivo" : "negativo"}">${n >= 0 ? "+" : ""}${n.toFixed(1)}%</span>`;
+
+function renderMercado() {
+  const cont = $("mercado-hoy");
+  if (!cont) return;
+  if (!state.mercado && !state.tendencias) {
+    cont.innerHTML = `<p class="nota">No se pudieron cargar los datos del mercado. La propuesta usará solo las reglas de perfil.</p>`;
+    return;
+  }
+  let html = "";
+  if (state.mercado) {
+    const m = state.mercado;
+    html += `<div class="tabla-scroll"><table>
+      <tr><th>CETES (subasta ${m.fecha_cetes || "—"})</th><th class="num">Tasa anual</th><th class="num">Real (− inflación)</th></tr>`;
+    for (const plazo of ["28", "91", "182", "364"]) {
+      if (m.cetes[plazo] == null) continue;
+      const real = m.inflacion != null ? m.cetes[plazo] - m.inflacion : null;
+      html += `<tr><td>${plazo} días</td><td class="num"><strong>${m.cetes[plazo].toFixed(2)}%</strong></td>
+        <td class="num">${real != null ? pct(real) : "—"}</td></tr>`;
+    }
+    html += `</table></div>
+      <p class="nota">Inflación anual: <strong>${m.inflacion != null ? m.inflacion.toFixed(2) + "%" : "—"}</strong> (${m.fecha_inflacion || "—"}).
+      Una tasa "real" positiva significa que tu dinero gana poder de compra.</p>`;
+  } else {
+    html += `<p class="nota">Tasas de CETES no disponibles por el momento.</p>`;
+  }
+  if (state.tendencias) {
+    html += `<div class="tabla-scroll"><table>
+      <tr><th>Cripto</th><th class="num">Precio (MXN)</th><th class="num">7 días</th><th class="num">30 días</th></tr>`;
+    for (const c of state.tendencias) {
+      html += `<tr><td>${esc(c.name)}</td><td class="num">${fmt(c.current_price)}</td>
+        <td class="num">${pct(c.price_change_percentage_7d_in_currency ?? 0)}</td>
+        <td class="num">${pct(c.price_change_percentage_30d_in_currency ?? 0)}</td></tr>`;
+    }
+    html += `</table></div>`;
+  }
+  cont.innerHTML = html;
 }
 
 async function cargarFX() {
@@ -495,6 +550,28 @@ async function actualizarPrecios() {
 }
 
 /* ====== ASISTENTE ====== */
+// Dato del mercado de hoy que acompaña a cada clase en la propuesta
+function datoMercado(clase, horizonte) {
+  const m = state.mercado;
+  if (clase === "cetes" && m) {
+    const plazo = horizonte === "corto" ? "91" : horizonte === "medio" ? "182" : "364";
+    const tasa = m.cetes[plazo];
+    if (tasa == null) return "";
+    const real = m.inflacion != null ? ` · real ${(tasa - m.inflacion).toFixed(1)}% sobre inflación` : "";
+    return `<br>📊 <strong>Hoy: ${plazo} días paga ${tasa.toFixed(2)}% anual</strong>${real}`;
+  }
+  if (clase === "fondo" && m && m.cetes["91"] != null) {
+    return `<br>📊 Referencia: solo conviene si paga más que CETES 91 días (${m.cetes["91"].toFixed(2)}%)`;
+  }
+  if (clase === "cripto" && state.tendencias) {
+    const btc = state.tendencias.find((c) => c.id === "bitcoin");
+    if (!btc) return "";
+    const v30 = btc.price_change_percentage_30d_in_currency ?? 0;
+    return `<br>📊 BTC últimos 30 días: ${pct(v30)} — ${v30 < -10 ? "viene de una caída fuerte; entra poco a poco" : v30 > 15 ? "viene subiendo fuerte; cuidado con comprar en máximos" : "movimiento normal para cripto"}`;
+  }
+  return "";
+}
+
 function generarPropuesta(e) {
   e.preventDefault();
   const monto = Number($("asist-monto").value);
@@ -503,13 +580,13 @@ function generarPropuesta(e) {
   const dist = ASIGNACIONES[horizonte][riesgo];
 
   let filas = "";
-  for (const [clase, pct] of Object.entries(dist)) {
-    if (pct === 0) continue;
+  for (const [clase, porcentaje] of Object.entries(dist)) {
+    if (porcentaje === 0) continue;
     const sug = SUGERENCIAS[clase];
     filas += `<tr>
-      <td><strong>${CLASES[clase]}</strong><div class="nota">${sug.instrumento}<br><small>${sug.detalle}</small></div></td>
-      <td class="num">${pct}%</td>
-      <td class="num"><strong>${fmt(monto * pct / 100)}</strong></td>
+      <td><strong>${CLASES[clase]}</strong><div class="nota">${sug.instrumento}<br><small>${sug.detalle}</small>${datoMercado(clase, horizonte)}</div></td>
+      <td class="num">${porcentaje}%</td>
+      <td class="num"><strong>${fmt(monto * porcentaje / 100)}</strong></td>
     </tr>`;
   }
 
