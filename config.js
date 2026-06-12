@@ -10,5 +10,5 @@
 //
 // La "service role key" NUNCA debe ponerse aquí.
 // ============================================================
-const SUPABASE_URL = "";
-const SUPABASE_ANON_KEY = "";
+const SUPABASE_URL = "https://wuxuxbxegynyoxyoulcz.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind1eHV4YnhlZ3lueW94eW91bGN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyODQ5MzgsImV4cCI6MjA5Njg2MDkzOH0.upURSTJ49pOSVzWl392gCh8qUb-sSmDQgW4-q_Os0Gk";
